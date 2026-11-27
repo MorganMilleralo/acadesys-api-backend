@@ -7,6 +7,7 @@ const express = require('express');
 const requiereRol = require('../middlewares/roles.middleware');
 const { idPositivo } = require('../utils/validaciones');
 const integracion = require('../services/integracion-clientes.service');
+const externos = require('../services/clientes-externos.service');
 
 const router = express.Router();
 router.use(requiereRol('Administrador'));
@@ -45,6 +46,48 @@ router.get('/', async (req, res) => {
     return res.json({ consumidores: await integracion.listarConsumidores(idAcademia) });
   } catch (error) {
     return responderError(res, error, 'GET /api/admin/integraciones');
+  }
+});
+
+// --- Clientes traídos desde la API de otro aplicativo ---
+
+// POST /api/admin/integraciones/clientes-externos/sincronizar
+router.post('/clientes-externos/sincronizar', async (req, res) => {
+  const actor = sesion(req);
+  if (!actor.idAcademia) return res.status(401).json({ error: 'La sesión administrativa no es válida.' });
+  try {
+    return res.json(await externos.sincronizar(actor));
+  } catch (error) {
+    if (error instanceof externos.ErrorClientesExternos) {
+      return res.status(error.status).json({ code: error.codigo, error: error.message, ...(error.resumen ? { resumen: error.resumen } : {}) });
+    }
+    console.error('Error en POST /api/admin/integraciones/clientes-externos/sincronizar:', error?.code || error?.name || 'Error');
+    return res.status(500).json({ error: 'No se pudo sincronizar los clientes externos.' });
+  }
+});
+
+router.get('/clientes-externos', async (req, res) => {
+  const { idAcademia } = sesion(req);
+  if (!idAcademia) return res.status(401).json({ error: 'La sesión administrativa no es válida.' });
+  const cursor = req.query.cursor === undefined ? 0 : Number(req.query.cursor);
+  const limite = req.query.limite === undefined ? 50 : Number(req.query.limite);
+  if (!Number.isSafeInteger(cursor) || cursor < 0 || !Number.isInteger(limite) || limite < 1 || limite > 100) {
+    return res.status(400).json({ error: 'cursor o limite no son válidos (limite entre 1 y 100).' });
+  }
+  try {
+    return res.json(await externos.listar(idAcademia, { cursor, limite }));
+  } catch (error) {
+    return responderError(res, error, 'GET /api/admin/integraciones/clientes-externos');
+  }
+});
+
+router.get('/clientes-externos/sincronizaciones', async (req, res) => {
+  const { idAcademia } = sesion(req);
+  if (!idAcademia) return res.status(401).json({ error: 'La sesión administrativa no es válida.' });
+  try {
+    return res.json({ sincronizaciones: await externos.listarSincronizaciones(idAcademia) });
+  } catch (error) {
+    return responderError(res, error, 'GET /api/admin/integraciones/clientes-externos/sincronizaciones');
   }
 });
 

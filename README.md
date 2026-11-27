@@ -55,6 +55,7 @@ La API no contiene consultas SQL. Toda la lectura y escritura en MySQL (CRUD, re
 | `matriculas.sql`, `pagos.sql`, `cuotas.sql`, `transacciones.sql` | Matrícula, pagos manuales, cuotas mensuales y pagos con Mercado Pago |
 | `boletas.sql` | Boleta electrónica SUNAT de cada cuota pagada |
 | `integracion.sql` | API de integración de clientes para aplicativos externos |
+| `clientes_externos.sql` | Clientes traídos desde la API de otro aplicativo |
 | `materiales.sql`, `notas.sql`, `actas.sql`, `dashboard.sql`, `tutor_ia.sql` | Materiales, notas, cierre de actas, dashboard y Tutor IA |
 
 - Los nombres siguen el formato `sp_<modulo>_<accion>_<entidad>`, por ejemplo `sp_academico_registrar_curso`.
@@ -109,3 +110,5 @@ y confirmar cuáles guardaron para no recibir duplicados en sincronizaciones rep
 consumidor: `docs/API_INTEGRACION_CLIENTES.md`; especificación: `docs/api-integracion-clientes.openapi.yaml`.
 Las claves las crea un administrador en `POST /api/admin/integraciones`.
 
+En sentido contrario, `POST /api/admin/integraciones/clientes-externos/sincronizar` trae los clientes de la API de otro
+aplicativo a `ClienteExterno` sin duplicados (`docs/CLIENTES_EXTERNOS.md`).
