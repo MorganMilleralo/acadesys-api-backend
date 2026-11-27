@@ -19,7 +19,7 @@ router.use(requiereRol('Alumno', 'Estudiante'));
 
 const { idPositivo, rollbackSeguro } = require('../utils/validaciones');
 const { consultar, ejecutar } = require('../config/procedimientos');
-const { enviarArchivoBoleta, formatoSolicitado, boletaPublica } = require('../utils/boleta-archivo');
+const { enviarArchivoBoleta, formatoSolicitado, boletaPublica, validarDatosBoleta } = require('../utils/boleta-archivo');
 const {
   normalizarReferenciaPago,
   normalizarUrlComprobante,
@@ -244,6 +244,44 @@ router.get('/boletas', async (req, res) => {
     if (error?.code === 'ER_NO_SUCH_TABLE' || error?.code === 'ER_SP_DOES_NOT_EXIST') return res.json({ boletas: [] });
     console.error('Error en GET /api/alumno/boletas:', error?.code || error?.name || 'Error');
     res.status(500).json({ error: 'No se pudieron cargar las boletas.' });
+  }
+});
+
+// GET /api/alumno/datos-boleta — DNI y nombre sugeridos para la boleta.
+router.get('/datos-boleta', async (req, res) => {
+  const idUsuario = idUsuarioSesion(req);
+  const idAcademia = idAcademiaSesion(req);
+  if (!idUsuario || !idAcademia) return res.status(401).json({ error: 'La sesión del alumno no es válida.' });
+  try {
+    const [rows] = await consultar(pool, 'sp_boletas_obtener_datos_alumno', [idUsuario, idAcademia]);
+    const fila = rows[0] || {};
+    const dni = /^\d{8}$/.test(String(fila.Dni || '')) ? String(fila.Dni) : '';
+    res.json({ dni, nombre: String(fila.Nombre || '').trim() });
+  } catch (error) {
+    if (error?.code === 'ER_NO_SUCH_TABLE' || error?.code === 'ER_SP_DOES_NOT_EXIST') return res.json({ dni: '', nombre: '' });
+    console.error('Error en GET /api/alumno/datos-boleta:', error?.code || error?.name || 'Error');
+    res.status(500).json({ error: 'No se pudieron cargar los datos de la boleta.' });
+  }
+});
+
+// PUT /api/alumno/pagos/:idPago/datos-boleta — a nombre de quién sale la boleta.
+router.put('/pagos/:idPago/datos-boleta', async (req, res) => {
+  const idPago = idPositivo(req.params.idPago);
+  const idUsuario = idUsuarioSesion(req);
+  const idAcademia = idAcademiaSesion(req);
+  if (!idPago) return res.status(400).json({ error: 'El IdPago no es válido.' });
+  if (!idUsuario || !idAcademia) return res.status(401).json({ error: 'La sesión del alumno no es válida.' });
+  const datos = validarDatosBoleta(req.body);
+  if (datos.error) return res.status(400).json({ code: 'DATOS_BOLETA_INVALIDOS', error: datos.error });
+  try {
+    const [filas] = await consultar(pool, 'sp_boletas_guardar_datos_alumno', [idPago, idUsuario, idAcademia, datos.dni, datos.nombre]);
+    if (Number(filas[0]?.Permitido) !== 1) {
+      return res.status(409).json({ code: 'CUOTA_NO_EDITABLE', error: 'Esta cuota no es tuya o ya está pagada.' });
+    }
+    res.json({ exito: true, dni: datos.dni, nombre: datos.nombre });
+  } catch (error) {
+    console.error('Error en PUT /api/alumno/pagos/:idPago/datos-boleta:', error?.code || error?.name || 'Error');
+    res.status(500).json({ error: 'No se pudieron guardar los datos de la boleta.' });
   }
 });
 

@@ -177,3 +177,36 @@ test('las emisiones simultáneas se hacen de una en una', async () => {
   assert.equal(maximo, 1);
   assert.ok(resultados.every((r) => r.motivo === 'SIN_RESERVA'));
 });
+
+test('el alumno indica DNI y nombre de quien paga y la boleta sale con esos datos', async (t) => {
+  const { construirBoleta } = require('../services/facturacion.adapter');
+  const { obtenerConfiguracionFacturacion } = require('../config/facturacion');
+  const b = construirBoleta(obtenerConfiguracionFacturacion(), { ...cuota, DNI: null, BoletaDni: '45678912', BoletaNombre: 'Rosa Huamán Quispe' });
+  assert.equal(b.client.tipo_documento, '1');
+  assert.equal(b.client.numero_documento, '45678912');
+  assert.equal(b.client.razon_social, 'Rosa Huamán Quispe');
+
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.usuario = { id: 12, idAcademia: 1, rol: 'Alumno' }; next(); });
+  app.use('/api/alumno', require('../routes/alumno.routes'));
+  const s = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
+  t.after(() => new Promise((r) => { s.close(r); s.closeAllConnections(); }));
+  const put = (cuerpo) => fetch(`http://127.0.0.1:${s.address().port}/api/alumno/pagos/80/datos-boleta`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+  });
+  let permitido = 1;
+  simular((sql, params) => {
+    assert.match(sql, /sp_boletas_guardar_datos_alumno|DatosBoletaPago|PagosMensualidad/);
+    assert.ok(params.includes('45678912'));
+    return [[{ Permitido: permitido }]];
+  });
+  assert.equal((await put({ dni: '4567', nombre: 'Rosa' })).status, 400);
+  assert.equal((await put({ dni: '45678912', nombre: '<script>' })).status, 400);
+  let r = await put({ dni: '45678912', nombre: '  Rosa   Huamán Quispe ' });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).nombre, 'Rosa Huamán Quispe');
+  permitido = 0;
+  r = await put({ dni: '45678912', nombre: 'Rosa Huamán Quispe' });
+  assert.equal(r.status, 409);
+});

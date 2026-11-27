@@ -38,4 +38,15 @@ function boletaPublica(fila) {
   };
 }
 
-module.exports = { enviarArchivoBoleta, formatoSolicitado, boletaPublica };
+// DNI (8 dígitos) y nombre de quien paga, para la boleta.
+function validarDatosBoleta(cuerpo) {
+  const dni = typeof cuerpo?.dni === 'string' ? cuerpo.dni.trim() : '';
+  const nombre = typeof cuerpo?.nombre === 'string' ? cuerpo.nombre.replace(/\s+/g, ' ').trim() : '';
+  if (!/^\d{8}$/.test(dni)) return { error: 'El DNI debe tener 8 dígitos.' };
+  if (nombre.length < 3 || nombre.length > 200 || !/^[\p{L}][\p{L} .'-]*$/u.test(nombre)) {
+    return { error: 'Escribe el nombre completo de quien paga (solo letras).' };
+  }
+  return { dni, nombre };
+}
+
+module.exports = { enviarArchivoBoleta, formatoSolicitado, boletaPublica, validarDatosBoleta };

@@ -112,7 +112,8 @@ function construirBoleta(config, datos) {
   if (!Number.isFinite(monto) || monto <= 0) {
     throw new ErrorFacturacion('La cuota no tiene un monto válido para la boleta.', { status: 409, reintentable: false });
   }
-  const dni = String(datos.DNI || '').trim();
+  // La boleta sale a nombre de quien paga si el alumno lo indicó; si no, del alumno.
+  const dni = String(datos.BoletaDni || datos.DNI || '').trim();
   const conDni = /^\d{8}$/.test(dni);
   const gravado = config.afectacion === '10';
   const email = String(datos.CorreoElectronico || '').trim();
@@ -129,7 +130,7 @@ function construirBoleta(config, datos) {
     client: {
       tipo_documento: conDni ? '1' : '0',
       numero_documento: conDni ? dni : documentoSinDni(datos),
-      razon_social: nombreCompleto(datos),
+      razon_social: String(datos.BoletaNombre || '').trim().slice(0, 250) || nombreCompleto(datos),
       ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email } : {}),
     },
     detalles: [{

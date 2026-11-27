@@ -28,11 +28,12 @@ BEGIN
   SELECT b.IdBoleta, b.IdPago, b.IdExterno, b.Monto, b.Moneda, b.Intentos,
          p.Mes, c.Nombre AS Ciclo,
          u.DNI, u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno, u.CorreoElectronico,
-         u.CodigoUsuario
+         u.CodigoUsuario, d.NumeroDocumento AS BoletaDni, d.Nombre AS BoletaNombre
     FROM BoletaElectronica b
     INNER JOIN PagosMensualidad p ON p.IdPago = b.IdPago
     INNER JOIN Ciclo c ON c.IdCiclo = p.IdCiclo
     INNER JOIN Usuario u ON u.IdUsuario = b.IdUsuario
+    LEFT JOIN DatosBoletaPago d ON d.IdPago = b.IdPago
    WHERE b.IdPago = p_id_pago AND v_filas = 1
    LIMIT 1;
 END$$
@@ -190,6 +191,53 @@ BEGIN
          FechaEmision = NULL, FechaActualizacion = NOW()
    WHERE IdPago = p_id_pago AND IdAcademia = p_id_academia AND Estado IN ('EMITIDA', 'ERROR');
   SELECT ROW_COUNT() AS affectedRows, LAST_INSERT_ID() AS insertId;
+END$$
+
+-- El alumno indica a nombre de quién sale la boleta de una cuota suya que aún no
+-- está pagada. Se puede cambiar hasta que la cuota se pague.
+DROP PROCEDURE IF EXISTS sp_boletas_guardar_datos_alumno$$
+CREATE PROCEDURE sp_boletas_guardar_datos_alumno(
+  IN p_id_pago INT,
+  IN p_id_usuario INT,
+  IN p_id_academia INT,
+  IN p_dni VARCHAR(8),
+  IN p_nombre VARCHAR(200)
+)
+BEGIN
+  DECLARE v_permitido INT DEFAULT 0;
+  SELECT COUNT(*) INTO v_permitido
+    FROM PagosMensualidad p
+    INNER JOIN Usuario u ON u.IdUsuario = p.IdUsuario
+   WHERE p.IdPago = p_id_pago AND p.IdUsuario = p_id_usuario AND u.IdAcademia = p_id_academia
+     AND p.Estado <> 'Pagado' AND p.EstadoRegistro = 1;
+  IF v_permitido > 0 THEN
+    INSERT INTO DatosBoletaPago (IdPago, IdUsuario, TipoDocumento, NumeroDocumento, Nombre)
+    VALUES (p_id_pago, p_id_usuario, '1', p_dni, p_nombre)
+    ON DUPLICATE KEY UPDATE
+      NumeroDocumento = VALUES(NumeroDocumento),
+      Nombre = VALUES(Nombre),
+      FechaActualizacion = NOW();
+  END IF;
+  SELECT IF(v_permitido > 0, 1, 0) AS Permitido;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_boletas_obtener_datos_alumno$$
+CREATE PROCEDURE sp_boletas_obtener_datos_alumno(
+  IN p_id_usuario INT,
+  IN p_id_academia INT
+)
+BEGIN
+  -- Datos de la última boleta indicada por el alumno; si no hay, los del alumno.
+  SELECT COALESCE(d.NumeroDocumento, u.DNI) AS Dni,
+         COALESCE(d.Nombre, TRIM(CONCAT_WS(' ', u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno))) AS Nombre
+    FROM Usuario u
+    LEFT JOIN DatosBoletaPago d ON d.IdPago = (
+      SELECT d2.IdPago FROM DatosBoletaPago d2
+       WHERE d2.IdUsuario = u.IdUsuario
+       ORDER BY d2.FechaActualizacion DESC, d2.IdPago DESC
+       LIMIT 1)
+   WHERE u.IdUsuario = p_id_usuario AND u.IdAcademia = p_id_academia
+   LIMIT 1;
 END$$
 
 DELIMITER ;
