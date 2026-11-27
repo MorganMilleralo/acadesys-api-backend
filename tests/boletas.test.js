@@ -114,6 +114,9 @@ test('el monto de la cuota incluye IGV y un alumno sin DNI va como cliente sin d
   assert.equal(d.tip_afe_igv, '10');
   assert.equal(Math.round(d.mto_valor_unitario * 1.18 * 100) / 100, 400);
   assert.equal(b.client.tipo_documento, '0');
+  assert.equal(b.client.numero_documento, 'PAGO51');
+  const conCodigo = construirBoleta(config, { ...cuota, DNI: '', CodigoUsuario: 'acad-7038' });
+  assert.equal(conCodigo.client.numero_documento, 'ACAD7038');
   assert.equal(d.descripcion, 'Inscripción - Veranito San Marcos');
   const exonerada = construirBoleta({ ...config, afectacion: '20' }, cuota);
   assert.equal(exonerada.detalles[0].mto_valor_unitario, 400);
@@ -154,4 +157,23 @@ test('el alumno descarga el PDF de su boleta y recibe 404 si aún no se emitió'
   fila = null;
   r = await pedir('/api/alumno/pagos/51/boleta');
   assert.equal(r.status, 404);
+});
+
+test('las emisiones simultáneas se hacen de una en una', async () => {
+  const { emitirBoleta } = require('../services/boletas.service');
+  let activas = 0;
+  let maximo = 0;
+  simular(async (sql) => {
+    if (/CALL sp_boletas_reclamar_emision/.test(sql)) {
+      activas += 1;
+      maximo = Math.max(maximo, activas);
+      await new Promise((r) => setTimeout(r, 20));
+      activas -= 1;
+      return [[]];
+    }
+    return [{ affectedRows: 1 }];
+  });
+  const resultados = await Promise.all([emitirBoleta(61), emitirBoleta(62), emitirBoleta(63)]);
+  assert.equal(maximo, 1);
+  assert.ok(resultados.every((r) => r.motivo === 'SIN_RESERVA'));
 });

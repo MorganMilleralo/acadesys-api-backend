@@ -27,7 +27,8 @@ BEGIN
   SET v_filas = ROW_COUNT();
   SELECT b.IdBoleta, b.IdPago, b.IdExterno, b.Monto, b.Moneda, b.Intentos,
          p.Mes, c.Nombre AS Ciclo,
-         u.DNI, u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno, u.CorreoElectronico
+         u.DNI, u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno, u.CorreoElectronico,
+         u.CodigoUsuario
     FROM BoletaElectronica b
     INNER JOIN PagosMensualidad p ON p.IdPago = b.IdPago
     INNER JOIN Ciclo c ON c.IdCiclo = p.IdCiclo
@@ -170,6 +171,25 @@ BEGIN
     FROM BoletaElectronica
    WHERE IdPago = p_id_pago AND IdAcademia = p_id_academia
    LIMIT 1;
+END$$
+
+-- Administración: deja una boleta emitida lista para emitirse de nuevo (por
+-- ejemplo, si salió con datos equivocados). La anterior sigue registrada en
+-- SUNAT; aquí se reemplaza por la nueva.
+DROP PROCEDURE IF EXISTS sp_boletas_preparar_reemision_admin$$
+CREATE PROCEDURE sp_boletas_preparar_reemision_admin(
+  IN p_id_pago INT,
+  IN p_id_academia INT
+)
+BEGIN
+  UPDATE BoletaElectronica
+     -- MySQL asigna de izquierda a derecha: el mensaje se arma antes de borrar el número.
+     SET MensajeError = CONCAT('Reemisión solicitada; anterior: ', IFNULL(NumeroCompleto, 'sin número')),
+         Estado = 'PENDIENTE', Intentos = 0, IdExterno = NULL, Serie = NULL, Correlativo = NULL,
+         NumeroCompleto = NULL, EstadoSunat = NULL, PdfArchivo = NULL, XmlArchivo = NULL,
+         FechaEmision = NULL, FechaActualizacion = NOW()
+   WHERE IdPago = p_id_pago AND IdAcademia = p_id_academia AND Estado IN ('EMITIDA', 'ERROR');
+  SELECT ROW_COUNT() AS affectedRows, LAST_INSERT_ID() AS insertId;
 END$$
 
 DELIMITER ;

@@ -94,6 +94,14 @@ function descripcionCuota(datos) {
   return `${concepto}${ciclo ? ` - ${ciclo}` : ''}`.slice(0, 250);
 }
 
+// Sin DNI, SUNAT acepta el tipo 0 con un número libre (hasta 15 caracteres).
+// Un número propio por alumno evita que fact_api, que identifica al cliente por
+// su documento, mezcle a dos alumnos sin DNI en el mismo cliente.
+function documentoSinDni(datos) {
+  const codigo = String(datos.CodigoUsuario || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
+  return codigo || `PAGO${datos.IdPago}`.slice(0, 15);
+}
+
 function fechaLima(fecha = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(fecha);
 }
@@ -120,7 +128,7 @@ function construirBoleta(config, datos) {
     forma_pago_tipo: 'Contado',
     client: {
       tipo_documento: conDni ? '1' : '0',
-      numero_documento: conDni ? dni : '00000000',
+      numero_documento: conDni ? dni : documentoSinDni(datos),
       razon_social: nombreCompleto(datos),
       ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email } : {}),
     },

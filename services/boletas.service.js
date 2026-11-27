@@ -17,7 +17,18 @@ function idValido(valor) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-async function emitirBoleta(idPagoEntrada) {
+// Las emisiones van de una en una: fact_api guarda los datos del cliente por
+// documento, y dos alumnos sin DNI comparten el número genérico "00000000".
+// En paralelo, uno podría quedar con el nombre del otro en el XML o el PDF.
+let colaEmision = Promise.resolve();
+
+function emitirBoleta(idPagoEntrada) {
+  const turno = colaEmision.then(() => emitirBoletaAhora(idPagoEntrada));
+  colaEmision = turno.catch(() => {});
+  return turno;
+}
+
+async function emitirBoletaAhora(idPagoEntrada) {
   const idPago = idValido(idPagoEntrada);
   if (!idPago || !facturacionActiva()) return { emitida: false, motivo: 'NO_APLICA' };
   if (enCurso.has(idPago)) return { emitida: false, motivo: 'EN_CURSO' };

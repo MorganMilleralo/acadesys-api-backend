@@ -259,6 +259,10 @@ router.post('/pagos/:id/boleta', requiereRol('Administrador'), async (req, res) 
     return res.status(503).json({ code: 'FACTURACION_NO_DISPONIBLE', error: 'El servicio de boletas electrónicas no está configurado.' });
   }
   try {
+    // { "reemitir": true } emite una boleta nueva aunque ya exista una (datos corregidos).
+    if (req.body?.reemitir === true) {
+      await ejecutar(pool, 'sp_boletas_preparar_reemision_admin', [idPago, idAcademia]);
+    }
     const [rows] = await consultar(pool, 'sp_boletas_solicitar_admin', [idPago, idAcademia]);
     if (!rows.length) return res.status(409).json({ error: 'Solo se emite boleta para cuotas pagadas de tu academia.' });
     if (rows[0].Estado === 'EMITIDA') return res.json({ exito: true, estado: 'EMITIDA', mensaje: 'La boleta ya estaba emitida.' });
