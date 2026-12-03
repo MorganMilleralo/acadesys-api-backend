@@ -102,6 +102,27 @@ test('lista solo datos públicos del cliente, normalizados y con paginación por
   for (const prohibido of ['Clave', 'clave', 'FotoUrl', 'IdUsuario', 'idAcademia']) assert.ok(!(prohibido in c), prohibido);
 });
 
+test('entrega RUC y empresa para factura cuando el cliente los registró', async (t) => {
+  const pedir = await app(t);
+  const empresa = { ...alumno(10), RUC: '20602889620', RazonSocial: 'Modas Othniel SAC', DireccionFiscal: 'Av. Lima 123' };
+  const rucMalo = { ...alumno(11), RUC: '123', RazonSocial: 'X' };
+  const llamadas = base({ alumnos: [empresa, rucMalo, alumno(12)] });
+  const r = await pedir('/clientes');
+  assert.equal(r.status, 200);
+  const [conRuc, invalido, sinRuc] = r.body.datos;
+  assert.equal(conRuc.tipoComprobante, 'FACTURA');
+  assert.deepEqual(conRuc.facturacion, { tipoDocumento: 'RUC', ruc: '20602889620', razonSocial: 'Modas Othniel SAC', direccionFiscal: 'Av. Lima 123' });
+  assert.equal(conRuc.numeroDocumento, alumno(10).DNI);
+  assert.equal(invalido.tipoComprobante, 'BOLETA');
+  assert.equal(invalido.facturacion, null);
+  assert.equal(sinRuc.tipoComprobante, 'BOLETA');
+  assert.equal(sinRuc.facturacion, null);
+  // La versión del cliente también cambia si cambia su RUC o su empresa.
+  const listado = llamadas.find((l) => /IntegracionEntrega/.test(l.sql)).sql;
+  assert.match(listado, /DatosFacturacionUsuario/);
+  assert.match(listado, /IFNULL\(clientes\.RUC, ''\)/);
+});
+
 test('valida parámetros: límite, cursor, parámetros desconocidos e idCliente', async (t) => {
   const pedir = await app(t);
   base();

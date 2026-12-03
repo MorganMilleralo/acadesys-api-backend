@@ -177,6 +177,8 @@ app.use("/api", require("./routes/perfil.routes"));
 app.use("/api", require("./routes/menu.routes"));
 
 // Usuarios
+// Datos de facturación (RUC y empresa) del cliente
+app.use("/api", require("./routes/facturacion-usuario.routes"));
 app.use("/api", require("./routes/usuario.routes"));
 
 // Calificaciones

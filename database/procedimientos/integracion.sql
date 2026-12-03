@@ -38,10 +38,12 @@ BEGIN
              SHA2(CONCAT_WS('|', clientes.CodigoUsuario, IFNULL(clientes.DNI, ''), clientes.Nombres,
                IFNULL(clientes.ApellidoPaterno, ''), IFNULL(clientes.ApellidoMaterno, ''),
                IFNULL(LOWER(TRIM(clientes.CorreoElectronico)), ''), IFNULL(clientes.Celular, ''),
-               IFNULL(clientes.Ciclos, '')), 256) AS Version
+               IFNULL(clientes.Ciclos, ''), IFNULL(clientes.RUC, ''), IFNULL(clientes.RazonSocial, ''),
+               IFNULL(clientes.DireccionFiscal, '')), 256) AS Version
         FROM (
           SELECT u.IdUsuario, u.CodigoUsuario, u.DNI, u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno,
                  u.CorreoElectronico, u.Celular, u.FechaCreacion,
+                 f.RUC, f.RazonSocial, f.DireccionFiscal,
                  (SELECT GROUP_CONCAT(DISTINCT c.Nombre ORDER BY c.Nombre SEPARATOR '||')
                     FROM Matricula m
                     INNER JOIN Ciclo c ON c.IdCiclo = m.IdCiclo
@@ -49,6 +51,7 @@ BEGIN
                  e.Version AS VersionConfirmada,
                  e.FechaConfirmacion
             FROM Usuario u
+            LEFT JOIN DatosFacturacionUsuario f ON f.IdUsuario = u.IdUsuario
             LEFT JOIN IntegracionEntrega e ON e.IdConsumidor = p_id_consumidor AND e.IdUsuario = u.IdUsuario
            WHERE u.IdAcademia = p_id_academia
              AND u.EstadoRegistro = 1
@@ -92,9 +95,11 @@ BEGIN
              IFNULL((SELECT GROUP_CONCAT(DISTINCT c.Nombre ORDER BY c.Nombre SEPARATOR '||')
                        FROM Matricula m
                        INNER JOIN Ciclo c ON c.IdCiclo = m.IdCiclo
-                      WHERE m.IdUsuario = u.IdUsuario AND m.EstadoRegistro = 1), '')), 256)
+                      WHERE m.IdUsuario = u.IdUsuario AND m.EstadoRegistro = 1), ''),
+             IFNULL(f.RUC, ''), IFNULL(f.RazonSocial, ''), IFNULL(f.DireccionFiscal, '')), 256)
     INTO v_id_usuario, v_version
     FROM Usuario u
+    LEFT JOIN DatosFacturacionUsuario f ON f.IdUsuario = u.IdUsuario
    WHERE u.CodigoUsuario = p_codigo AND u.IdAcademia = p_id_academia AND u.EstadoRegistro = 1
      AND u.DNI REGEXP '^[0-9]{8}$'
      AND EXISTS (SELECT 1
@@ -211,6 +216,14 @@ BEGIN
     FROM Usuario u
     INNER JOIN ClienteExterno c ON c.IdAcademia = u.IdAcademia AND c.NumeroDocumento = u.DNI
    WHERE u.IdAcademia = p_id_academia AND u.EstadoRegistro = 1
+  UNION ALL
+  SELECT 'EN_AMBAS_BASES', f.RUC,
+         CONCAT(f.RazonSocial, ' (', u.CodigoUsuario, ')'),
+         CONCAT(c.Nombre, ' (', c.Origen, ' ', c.IdExterno, ')'), 2
+    FROM DatosFacturacionUsuario f
+    INNER JOIN Usuario u ON u.IdUsuario = f.IdUsuario AND u.EstadoRegistro = 1
+    INNER JOIN ClienteExterno c ON c.IdAcademia = f.IdAcademia AND c.NumeroDocumento = f.RUC
+   WHERE f.IdAcademia = p_id_academia
    ORDER BY 1, 2;
 END$$
 

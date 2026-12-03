@@ -56,6 +56,7 @@ La API no contiene consultas SQL. Toda la lectura y escritura en MySQL (CRUD, re
 | `boletas.sql` | Boleta electrónica SUNAT de cada cuota pagada |
 | `integracion.sql` | API de integración de clientes para aplicativos externos |
 | `clientes_externos.sql` | Clientes traídos desde la API de otro aplicativo |
+| `facturacion_usuario.sql` | RUC y empresa del cliente para emitir factura |
 | `materiales.sql`, `notas.sql`, `actas.sql`, `dashboard.sql`, `tutor_ia.sql` | Materiales, notas, cierre de actas, dashboard y Tutor IA |
 
 - Los nombres siguen el formato `sp_<modulo>_<accion>_<entidad>`, por ejemplo `sp_academico_registrar_curso`.

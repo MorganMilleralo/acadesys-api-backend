@@ -47,6 +47,13 @@ consulta con `cursor=<paginacion.siguienteCursor>`.
   "correo": "alexandra@correo.pe",
   "celular": "987654321",
   "ciclos": ["Veranito San Marcos"],
+  "tipoComprobante": "FACTURA",
+  "facturacion": {
+    "tipoDocumento": "RUC",
+    "ruc": "20602889620",
+    "razonSocial": "Modas Othniel SAC",
+    "direccionFiscal": "Av. Lima 123"
+  },
   "fechaRegistro": "2026-11-01T15:00:00.000Z",
   "version": "0111ce0b0b51abb5b43df57722bd26b439a46f1c02b4292273cbd9b90db32de2",
   "confirmadoEn": null
@@ -58,6 +65,11 @@ consulta con `cursor=<paginacion.siguienteCursor>`.
 - Solo se entregan clientes con datos validados: `tipoDocumento` es siempre `DNI` y `numeroDocumento` tiene 8 dígitos.
   El DNI es único en AcadeSys (restricción `UX_Usuario_DNI`), así que no hay dos clientes con el mismo documento.
 - `apellidoMaterno`, `correo` y `celular` pueden ser `null`.
+- `tipoComprobante` es `FACTURA` si el cliente registró RUC y razón social, y `BOLETA` si no.
+  En ese caso `facturacion` es `null` y la boleta se emite con el DNI.
+- El RUC llega validado: 11 dígitos, empieza en 10, 15, 16, 17 o 20 y su dígito verificador es correcto
+  (módulo 11 de SUNAT). Un RUC 10 contiene el DNI de la persona. `direccionFiscal` puede ser `null`.
+- Si el cliente agrega o cambia su RUC, cambia su `version` y vuelve a aparecer en `/clientes/pendientes`.
 - Nunca se exponen contraseñas, fotos ni identificadores internos.
 
 ### Respuesta de lista

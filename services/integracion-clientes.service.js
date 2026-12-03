@@ -63,6 +63,8 @@ function texto(valor) {
   return t || null;
 }
 
+const rucValido = (valor) => /^(10|15|16|17|20)\d{9}$/.test(String(valor ?? ''));
+
 // Forma pública de un cliente: solo los datos necesarios, nunca la clave ni la foto.
 function clientePublico(fila) {
   const dni = texto(fila.DNI);
@@ -81,6 +83,11 @@ function clientePublico(fila) {
     correo: texto(fila.CorreoElectronico)?.toLowerCase() || null,
     celular: texto(fila.Celular),
     ciclos: texto(fila.Ciclos) ? String(fila.Ciclos).split('||') : [],
+    // Datos para FACTURA (opcionales). Sin RUC, el comprobante es boleta con el DNI.
+    tipoComprobante: rucValido(fila.RUC) && texto(fila.RazonSocial) ? 'FACTURA' : 'BOLETA',
+    facturacion: rucValido(fila.RUC) && texto(fila.RazonSocial)
+      ? { tipoDocumento: 'RUC', ruc: String(fila.RUC), razonSocial: texto(fila.RazonSocial), direccionFiscal: texto(fila.DireccionFiscal) }
+      : null,
     fechaRegistro: fechaIso(fila.FechaCreacion),
     version: fila.Version,
     confirmadoEn: fila.VersionConfirmada === fila.Version ? fechaIso(fila.FechaConfirmacion) : null,
