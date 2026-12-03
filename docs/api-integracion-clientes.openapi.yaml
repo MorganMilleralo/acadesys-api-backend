@@ -165,8 +165,11 @@ components:
       type: object
       properties:
         idCliente: { type: string, description: Identificador único y estable }
-        tipoDocumento: { type: string, enum: [DNI], nullable: true }
-        numeroDocumento: { type: string, nullable: true }
+        tipoDocumento: { type: string, enum: [DNI, RUC], nullable: true }
+        numeroDocumento: { type: string, nullable: true, description: RUC de 11 dígitos o DNI de 8 }
+        nombre: { type: string, description: Razón social si tiene RUC; si no, nombre completo }
+        tipoPersona: { type: string, enum: [NATURAL, JURIDICA] }
+        direccion: { type: string, nullable: true, description: Dirección fiscal (solo con RUC) }
         nombres: { type: string }
         apellidoPaterno: { type: string, nullable: true }
         apellidoMaterno: { type: string, nullable: true }
@@ -174,16 +177,6 @@ components:
         correo: { type: string, nullable: true }
         celular: { type: string, nullable: true }
         ciclos: { type: array, items: { type: string } }
-        tipoComprobante: { type: string, enum: [FACTURA, BOLETA] }
-        facturacion:
-          type: object
-          nullable: true
-          description: Solo si el cliente registró RUC; si no, es null y corresponde boleta.
-          properties:
-            tipoDocumento: { type: string, enum: [RUC] }
-            ruc: { type: string, pattern: '^(10|15|16|17|20)[0-9]{9}$' }
-            razonSocial: { type: string }
-            direccionFiscal: { type: string, nullable: true }
         fechaRegistro: { type: string, format: date-time, nullable: true }
         version: { type: string, description: SHA-256 de los datos exportados }
         confirmadoEn: { type: string, format: date-time, nullable: true }

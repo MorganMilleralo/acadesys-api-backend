@@ -35,41 +35,46 @@ consulta con `cursor=<paginacion.siguienteCursor>`.
 
 ### Cliente
 
+Cada cliente llega con **un solo documento**. Si registró RUC, el documento es el RUC y el nombre es la
+razón social; si no, es su DNI y su nombre completo.
+
 ```json
 {
   "idCliente": "ACAD-7038",
-  "tipoDocumento": "DNI",
-  "numeroDocumento": "74125896",
+  "tipoDocumento": "RUC",
+  "numeroDocumento": "20602889620",
+  "nombre": "MODAS OTHNIEL E.I.R.L.",
+  "tipoPersona": "JURIDICA",
+  "direccion": "PRO. GAMARRA NRO. 820 INT. 491, LIMA - LIMA - LA VICTORIA",
+  "correo": "othniel@gmail.com",
+  "celular": "999999999",
   "nombres": "Alexandra",
   "apellidoPaterno": "Inocente",
   "apellidoMaterno": "Rojas",
   "nombreCompleto": "Alexandra Inocente Rojas",
-  "correo": "alexandra@correo.pe",
-  "celular": "987654321",
   "ciclos": ["Veranito San Marcos"],
-  "tipoComprobante": "FACTURA",
-  "facturacion": {
-    "tipoDocumento": "RUC",
-    "ruc": "20602889620",
-    "razonSocial": "Modas Othniel SAC",
-    "direccionFiscal": "Av. Lima 123"
-  },
   "fechaRegistro": "2026-11-01T15:00:00.000Z",
   "version": "0111ce0b0b51abb5b43df57722bd26b439a46f1c02b4292273cbd9b90db32de2",
   "confirmadoEn": null
 }
 ```
 
+| Campo | Con RUC | Sin RUC |
+|---|---|---|
+| `tipoDocumento` | `RUC` | `DNI` |
+| `numeroDocumento` | RUC de 11 dígitos | DNI de 8 dígitos |
+| `nombre` | Razón social | Nombre completo |
+| `tipoPersona` | `JURIDICA` (RUC 20, 16, 17) o `NATURAL` (RUC 10, 15) | `NATURAL` |
+| `direccion` | Dirección fiscal o `null` | `null` |
+
 - `idCliente` es único y estable: úsalo como clave en tu tabla.
-- `version` es la huella (SHA-256) de los datos; cambia solo si cambian los datos.
-- Solo se entregan clientes con datos validados: `tipoDocumento` es siempre `DNI` y `numeroDocumento` tiene 8 dígitos.
-  El DNI es único en AcadeSys (restricción `UX_Usuario_DNI`), así que no hay dos clientes con el mismo documento.
-- `apellidoMaterno`, `correo` y `celular` pueden ser `null`.
-- `tipoComprobante` es `FACTURA` si el cliente registró RUC y razón social, y `BOLETA` si no.
-  En ese caso `facturacion` es `null` y la boleta se emite con el DNI.
-- El RUC llega validado: 11 dígitos, empieza en 10, 15, 16, 17 o 20 y su dígito verificador es correcto
-  (módulo 11 de SUNAT). Un RUC 10 contiene el DNI de la persona. `direccionFiscal` puede ser `null`.
-- Si el cliente agrega o cambia su RUC, cambia su `version` y vuelve a aparecer en `/clientes/pendientes`.
+- `version` es la huella (SHA-256) de los datos; cambia solo si cambian los datos, también si el cliente
+  agrega o cambia su RUC. En ese caso vuelve a aparecer en `/clientes/pendientes`.
+- Solo se entregan clientes con datos validados: todos tienen DNI de 8 dígitos, único en AcadeSys
+  (restricción `UX_Usuario_DNI`). El RUC se valida con el dígito verificador de SUNAT (módulo 11) y un RUC 10
+  contiene el DNI de la persona.
+- `correo`, `celular`, `direccion` y `apellidoMaterno` pueden ser `null`.
+- `nombres`, `apellidos`, `nombreCompleto` y `ciclos` son datos del alumno y se mantienen por compatibilidad.
 - Nunca se exponen contraseñas, fotos ni identificadores internos.
 
 ### Respuesta de lista

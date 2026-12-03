@@ -63,31 +63,38 @@ function texto(valor) {
   return t || null;
 }
 
-const rucValido = (valor) => /^(10|15|16|17|20)\d{9}$/.test(String(valor ?? ''));
+const { rucValido } = require('../utils/datos-facturacion');
 
 // Forma pública de un cliente: solo los datos necesarios, nunca la clave ni la foto.
+// Un solo documento por cliente, como en la API del otro aplicativo:
+//   con RUC registrado -> tipoDocumento RUC, nombre = razón social, dirección fiscal
+//   sin RUC            -> tipoDocumento DNI, nombre = nombre completo
+// tipoPersona: NATURAL (DNI, o RUC 10/15) o JURIDICA (RUC 20, 16, 17).
 function clientePublico(fila) {
   const dni = texto(fila.DNI);
   const nombres = texto(fila.Nombres);
   const paterno = texto(fila.ApellidoPaterno);
   const materno = texto(fila.ApellidoMaterno);
+  const nombreCompleto = [nombres, paterno, materno].filter(Boolean).join(' ');
+  const razonSocial = texto(fila.RazonSocial);
+  const conRuc = rucValido(fila.RUC) && Boolean(razonSocial);
+  const ruc = conRuc ? String(fila.RUC) : null;
+  const dniValido = dni && /^\d{8}$/.test(dni) ? dni : null;
   return {
     idCliente: fila.CodigoUsuario,
-    // La base solo entrega clientes con DNI válido (ver sp_integracion_listar_clientes).
-    tipoDocumento: dni && /^\d{8}$/.test(dni) ? 'DNI' : null,
-    numeroDocumento: dni && /^\d{8}$/.test(dni) ? dni : null,
+    tipoDocumento: conRuc ? 'RUC' : (dniValido ? 'DNI' : null),
+    numeroDocumento: conRuc ? ruc : dniValido,
+    nombre: conRuc ? razonSocial : nombreCompleto,
+    tipoPersona: conRuc && !/^(10|15)/.test(ruc) ? 'JURIDICA' : 'NATURAL',
+    direccion: conRuc ? texto(fila.DireccionFiscal) : null,
+    correo: texto(fila.CorreoElectronico)?.toLowerCase() || null,
+    celular: texto(fila.Celular),
+    // Datos del alumno (se mantienen para no romper a quien ya los usa).
     nombres,
     apellidoPaterno: paterno,
     apellidoMaterno: materno,
-    nombreCompleto: [nombres, paterno, materno].filter(Boolean).join(' '),
-    correo: texto(fila.CorreoElectronico)?.toLowerCase() || null,
-    celular: texto(fila.Celular),
+    nombreCompleto,
     ciclos: texto(fila.Ciclos) ? String(fila.Ciclos).split('||') : [],
-    // Datos para FACTURA (opcionales). Sin RUC, el comprobante es boleta con el DNI.
-    tipoComprobante: rucValido(fila.RUC) && texto(fila.RazonSocial) ? 'FACTURA' : 'BOLETA',
-    facturacion: rucValido(fila.RUC) && texto(fila.RazonSocial)
-      ? { tipoDocumento: 'RUC', ruc: String(fila.RUC), razonSocial: texto(fila.RazonSocial), direccionFiscal: texto(fila.DireccionFiscal) }
-      : null,
     fechaRegistro: fechaIso(fila.FechaCreacion),
     version: fila.Version,
     confirmadoEn: fila.VersionConfirmada === fila.Version ? fechaIso(fila.FechaConfirmacion) : null,

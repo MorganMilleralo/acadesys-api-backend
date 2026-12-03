@@ -102,25 +102,46 @@ test('lista solo datos públicos del cliente, normalizados y con paginación por
   for (const prohibido of ['Clave', 'clave', 'FotoUrl', 'IdUsuario', 'idAcademia']) assert.ok(!(prohibido in c), prohibido);
 });
 
-test('entrega RUC y empresa para factura cuando el cliente los registró', async (t) => {
+test('un cliente con RUC llega con un solo documento: RUC, razón social y tipo de persona', async (t) => {
   const pedir = await app(t);
-  const empresa = { ...alumno(10), RUC: '20602889620', RazonSocial: 'Modas Othniel SAC', DireccionFiscal: 'Av. Lima 123' };
+  const empresa = { ...alumno(10), RUC: '20602889620', RazonSocial: 'MODAS OTHNIEL E.I.R.L.', DireccionFiscal: 'PRO. GAMARRA NRO. 820' };
   const rucMalo = { ...alumno(11), RUC: '123', RazonSocial: 'X' };
   const llamadas = base({ alumnos: [empresa, rucMalo, alumno(12)] });
   const r = await pedir('/clientes');
   assert.equal(r.status, 200);
   const [conRuc, invalido, sinRuc] = r.body.datos;
-  assert.equal(conRuc.tipoComprobante, 'FACTURA');
-  assert.deepEqual(conRuc.facturacion, { tipoDocumento: 'RUC', ruc: '20602889620', razonSocial: 'Modas Othniel SAC', direccionFiscal: 'Av. Lima 123' });
-  assert.equal(conRuc.numeroDocumento, alumno(10).DNI);
-  assert.equal(invalido.tipoComprobante, 'BOLETA');
-  assert.equal(invalido.facturacion, null);
-  assert.equal(sinRuc.tipoComprobante, 'BOLETA');
-  assert.equal(sinRuc.facturacion, null);
+  assert.equal(conRuc.tipoDocumento, 'RUC');
+  assert.equal(conRuc.numeroDocumento, '20602889620');
+  assert.equal(conRuc.nombre, 'MODAS OTHNIEL E.I.R.L.');
+  assert.equal(conRuc.tipoPersona, 'JURIDICA');
+  assert.equal(conRuc.direccion, 'PRO. GAMARRA NRO. 820');
+  for (const c of [invalido, sinRuc]) {
+    assert.equal(c.tipoDocumento, 'DNI');
+    assert.match(c.numeroDocumento, /^\d{8}$/);
+    assert.equal(c.nombre, c.nombreCompleto);
+    assert.equal(c.tipoPersona, 'NATURAL');
+    assert.equal(c.direccion, null);
+  }
+  for (const quitado of ['tipoComprobante', 'facturacion']) assert.ok(!(quitado in conRuc), quitado);
   // La versión del cliente también cambia si cambia su RUC o su empresa.
   const listado = llamadas.find((l) => /IntegracionEntrega/.test(l.sql)).sql;
   assert.match(listado, /DatosFacturacionUsuario/);
-  assert.match(listado, /IFNULL\(clientes\.RUC, ''\)/);
+  assert.ok(listado.includes("IFNULL(clientes.RUC, '')"));
+});
+
+test('un RUC 10 válido es persona natural y un RUC con dígito errado no se entrega', async (t) => {
+  const pedir = await app(t);
+  const ruc10 = (dni) => {
+    const suma = ['1', '0', ...dni].reduce((acc, d, i) => acc + Number(d) * [5, 4, 3, 2, 7, 6, 5, 4, 3, 2][i], 0);
+    return `10${dni}${(11 - (suma % 11)) % 10}`;
+  };
+  const valido = ruc10('45678912');
+  const errado = valido.slice(0, 10) + ((Number(valido[10]) + 1) % 10);
+  base({ alumnos: [{ ...alumno(10), RUC: valido, RazonSocial: 'Juan Pérez' }, { ...alumno(11), RUC: errado, RazonSocial: 'Juan Pérez' }] });
+  const [natural, conError] = (await pedir('/clientes')).body.datos;
+  assert.equal(natural.tipoDocumento, 'RUC');
+  assert.equal(natural.tipoPersona, 'NATURAL');
+  assert.equal(conError.tipoDocumento, 'DNI');
 });
 
 test('valida parámetros: límite, cursor, parámetros desconocidos e idCliente', async (t) => {
