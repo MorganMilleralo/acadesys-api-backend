@@ -225,6 +225,7 @@ async function iniciarVerificacionMatricula(res, datos) {
       apellidos: datos.apellidos,
       correo: datos.correo,
       idCiclo: datos.idCiclo,
+      dni: datos.dni,
     });
   } catch (error) {
     console.error(
@@ -395,6 +396,7 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
     .replace(/\s+/g, " ");
   const correo = normalizarCorreo(req.body?.Correo ?? req.body?.correo);
   const idCiclo = Number(req.body?.IdCiclo ?? req.body?.idCiclo);
+  const dni = String(req.body?.DNI ?? req.body?.dni ?? "").trim();
 
   if (!textoNombreValido(nombre)) {
     return res
@@ -413,6 +415,11 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
   }
   if (!Number.isInteger(idCiclo) || idCiclo <= 0) {
     return res.status(400).json({ error: "El IdCiclo no es válido." });
+  }
+  if (!/^\d{8}$/.test(dni)) {
+    return res
+      .status(400)
+      .json({ error: "El DNI es obligatorio y debe tener 8 dígitos." });
   }
 
   // Si no existe proveedor de correo, no se crea una cuenta/matrícula que el
@@ -434,6 +441,7 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
       apellidos,
       correo,
       idCiclo,
+      dni,
     });
   }
 
@@ -582,6 +590,27 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
         });
       }
 
+      // El DNI identifica a la persona: debe coincidir con el de la cuenta, o
+      // completarse si la cuenta aún no lo tiene (sin repetir el de otra).
+      const dniCuenta = String(existente.DNI || "").trim();
+      if (dniCuenta && dniCuenta !== dni) {
+        await connection.rollback();
+        return res.status(409).json({
+          code: "DNI_NO_COINCIDE",
+          error: "El DNI no coincide con el registrado en tu cuenta.",
+        });
+      }
+      if (!dniCuenta) {
+        if (await usuarioDuplicado(connection, { DNI: dni }, existente.IdUsuario)) {
+          await connection.rollback();
+          return res.status(409).json({
+            code: "DNI_DUPLICADO",
+            error: "Ese DNI ya pertenece a otra cuenta. Comunícate con la administración.",
+          });
+        }
+        await ejecutar(connection, 'sp_matriculas_asignar_dni', [existente.IdUsuario, dni]);
+      }
+
       idAlumnoFinal = existente.IdUsuario;
       codigoUsuarioFinal = existente.CodigoUsuario;
       esReinscripcion = true;
@@ -618,6 +647,14 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
         return res.status(409).json({
           error:
             "Este correo ya está registrado en el sistema. Vuelve a iniciar sesión o solicita a la administración la reactivación de tu cuenta.",
+        });
+      }
+      if (await usuarioDuplicado(connection, { DNI: dni })) {
+        await connection.rollback();
+        return res.status(409).json({
+          code: "DNI_DUPLICADO",
+          error:
+            "Ya existe un alumno registrado con ese DNI. Inicia sesión con tu cuenta o comunícate con la administración.",
         });
       }
       /* 4. Alumno nuevo. */
@@ -663,6 +700,7 @@ async function procesarCheckout(req, res, { correoVerificado = false } = {}) {
           correo,
           claveHasheada,
           ciclo.IdAcademia,
+          dni,
         ]);
 
       idAlumnoFinal = resultUsuario.insertId;
@@ -833,7 +871,7 @@ router.get("/confirmar-correo-matricula", (req, res) => {
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Confirmar correo | AcadeSys</title>
 <style>body{font-family:Arial,sans-serif;background:#f1f5f9;color:#0f172a;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box}.card{max-width:520px;background:white;border:1px solid #cbd5e1;border-radius:16px;padding:28px;box-shadow:0 15px 45px #0f172a14}button{background:#0d9488;color:white;border:0;border-radius:9px;padding:13px 18px;font-weight:bold;cursor:pointer}button:disabled{opacity:.6}p{line-height:1.6;color:#475569}</style></head>
-<body><main class="card"><h1>AcadeSys</h1><h2>Confirma tu correo</h2><p>Al continuar, comprobaremos la disponibilidad del ciclo. Si el correo no está asociado a una cuenta, se podrá crear la matrícula. Si ya hay una cuenta, tendrás que iniciar sesión. Hasta completar este paso no se ha creado una matrícula ni se ha realizado un cobro.</p><button id="confirmar">Confirmar y continuar</button><p id="resultado" aria-live="polite"></p></main>
+<body><main class="card"><h1>AcadeSys</h1><h2>Confirma tu correo</h2><p>Al continuar, comprobaremos la disponibilidad del ciclo. Si el correo no está asociado a una cuenta, se podrá crear la matrícula. Si ya hay una cuenta, tendrás que iniciar sesión. Hasta completar este paso no se ha creado la matrícula.</p><button id="confirmar">Confirmar y continuar</button><p id="resultado" aria-live="polite"></p></main>
 <script>
 const token = ${JSON.stringify(token)};
 const boton = document.getElementById('confirmar');
@@ -879,6 +917,7 @@ router.post("/confirmar-correo-matricula", (req, res) => {
     Apellidos: datos.apellidos,
     Correo: datos.correo,
     IdCiclo: datos.idCiclo,
+    DNI: datos.dni,
   };
   return procesarCheckout(req, res, { correoVerificado: true });
 });

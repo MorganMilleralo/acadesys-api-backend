@@ -6,6 +6,8 @@
 const express = require('express');
 const requiereRol = require('../middlewares/roles.middleware');
 const { idPositivo } = require('../utils/validaciones');
+const pool = require('../config/db');
+const { consultar } = require('../config/procedimientos');
 const integracion = require('../services/integracion-clientes.service');
 const externos = require('../services/clientes-externos.service');
 
@@ -88,6 +90,36 @@ router.get('/clientes-externos/sincronizaciones', async (req, res) => {
     return res.json({ sincronizaciones: await externos.listarSincronizaciones(idAcademia) });
   } catch (error) {
     return responderError(res, error, 'GET /api/admin/integraciones/clientes-externos/sincronizaciones');
+  }
+});
+
+// GET /api/admin/integraciones/duplicados — alumnos repetidos en AcadeSys,
+// clientes repetidos del otro aplicativo y personas presentes en ambas bases.
+router.get('/duplicados', async (req, res) => {
+  const { idAcademia } = sesion(req);
+  if (!idAcademia) return res.status(401).json({ error: 'La sesión administrativa no es válida.' });
+  try {
+    const [filas] = await consultar(pool, 'sp_integracion_reporte_duplicados', [idAcademia]);
+    const grupos = {};
+    for (const f of filas) {
+      (grupos[f.Tipo] ||= []).push({
+        documento: f.Documento,
+        enAcadeSys: f.EnAcadeSys || null,
+        enOtroAplicativo: f.EnOtroAplicativo || null,
+        cantidad: Number(f.Cantidad),
+      });
+    }
+    return res.json({
+      resumen: {
+        dniRepetidosEnAcadeSys: grupos.DNI_REPETIDO_ACADESYS?.length || 0,
+        correosRepetidosEnAcadeSys: grupos.CORREO_REPETIDO_ACADESYS?.length || 0,
+        documentosRepetidosEnOtroAplicativo: grupos.DOCUMENTO_REPETIDO_OTRO_APLICATIVO?.length || 0,
+        personasEnAmbasBases: grupos.EN_AMBAS_BASES?.length || 0,
+      },
+      detalle: grupos,
+    });
+  } catch (error) {
+    return responderError(res, error, 'GET /api/admin/integraciones/duplicados');
   }
 });
 

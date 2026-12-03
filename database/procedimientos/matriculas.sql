@@ -28,6 +28,7 @@ BEGIN
     u.CodigoUsuario,
     u.Nombres,
     u.ApellidoPaterno,
+    u.DNI,
     u.Clave AS ClaveHash,
     u.CorreoElectronico,
     u.IdAcademia,
@@ -88,14 +89,15 @@ CREATE PROCEDURE sp_matriculas_registrar_usuario(
   IN p_apellido_paterno VARCHAR(100),
   IN p_correo_electronico VARCHAR(150),
   IN p_clave VARCHAR(255),
-  IN p_id_academia INT
+  IN p_id_academia INT,
+  IN p_dni VARCHAR(8)
 )
 BEGIN
   INSERT INTO Usuario
     (CodigoUsuario, DNI, Nombres, ApellidoPaterno, ApellidoMaterno,
      Celular, CorreoElectronico, Clave, FechaCreacion,
      EstadoRegistro, IdAcademia)
-  VALUES (p_codigo_usuario, NULL, p_nombres, p_apellido_paterno, '', '', p_correo_electronico, p_clave, NOW(), 1, p_id_academia);
+  VALUES (p_codigo_usuario, p_dni, p_nombres, p_apellido_paterno, '', '', p_correo_electronico, p_clave, NOW(), 1, p_id_academia);
   SELECT ROW_COUNT() AS affectedRows, LAST_INSERT_ID() AS insertId;
 END$$
 
@@ -269,6 +271,19 @@ BEGIN
   WHERE c.IdCiclo = p_id_ciclo
   LIMIT 1
   FOR UPDATE;
+END$$
+
+-- Reinscripción: completa el DNI de una cuenta que aún no lo tiene.
+DROP PROCEDURE IF EXISTS sp_matriculas_asignar_dni$$
+CREATE PROCEDURE sp_matriculas_asignar_dni(
+  IN p_id_usuario INT,
+  IN p_dni VARCHAR(8)
+)
+BEGIN
+  UPDATE Usuario
+     SET DNI = p_dni
+   WHERE IdUsuario = p_id_usuario AND (DNI IS NULL OR TRIM(DNI) = '');
+  SELECT ROW_COUNT() AS affectedRows, LAST_INSERT_ID() AS insertId;
 END$$
 
 DELIMITER ;

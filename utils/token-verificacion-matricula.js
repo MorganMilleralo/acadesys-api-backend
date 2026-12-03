@@ -24,7 +24,9 @@ function crearTokenVerificacionMatricula(datos, env = process.env, ahoraMs = Dat
   const apellidos = String(datos.apellidos || '').trim().replace(/\s+/g, ' ');
   const correo = String(datos.correo || '').trim().toLowerCase();
   const idCiclo = Number(datos.idCiclo);
+  const dni = String(datos.dni || '').trim();
 
+  if (!/^\d{8}$/.test(dni)) throw new TypeError('El DNI no es válido.');
   if (nombres.length < 2 || nombres.length > 100) throw new TypeError('Los nombres no son válidos.');
   if (apellidos.length < 2 || apellidos.length > 100) throw new TypeError('Los apellidos no son válidos.');
   if (correo.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new TypeError('El correo no es válido.');
@@ -39,6 +41,7 @@ function crearTokenVerificacionMatricula(datos, env = process.env, ahoraMs = Dat
     apellidos,
     correo,
     idCiclo,
+    dni,
     emitidoEn: ahoraSeg,
     expiraEn: Math.floor((ahoraMs + DURACION_MS) / 1000),
     // El nonce evita que dos tokens emitidos para la misma solicitud sean iguales.
@@ -88,8 +91,10 @@ function verificarTokenVerificacionMatricula(token, env = process.env, ahoraMs =
     if (nombres.length < 2 || nombres.length > 100 || apellidos.length < 2 || apellidos.length > 100) return null;
     if (correo.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return null;
     if (!idCicloValido(payload.idCiclo)) return null;
+    const dni = String(payload.dni || '').trim();
+    if (!/^\d{8}$/.test(dni)) return null;
 
-    return { nombres, apellidos, correo, idCiclo: Number(payload.idCiclo), expiraEn: payload.expiraEn };
+    return { nombres, apellidos, correo, idCiclo: Number(payload.idCiclo), dni, expiraEn: payload.expiraEn };
   } catch (_) {
     // No se propagan detalles criptográficos ni el contenido del token al cliente.
     return null;

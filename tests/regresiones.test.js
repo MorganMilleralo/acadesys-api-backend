@@ -793,9 +793,12 @@ test("usuarios y registro público impiden nuevos duplicados sin insertar", asyn
       Nombres: "Ana",
       ApellidoPaterno: "Pérez",
       CorreoElectronico: "ana@example.test",
+      DNI: "45678912",
       Clave: "Clave demo 123",
       IdPerfil: 2,
     };
+    // Sin DNI no se crea ningún usuario.
+    assert.equal((await pedir("/api/usuarios", "POST", { ...datos, DNI: undefined })).status, 400);
     assert.equal((await pedir("/api/usuarios", "POST", datos)).status, 409);
     assert.equal(
       (await pedir("/api/auth/register", "POST", datos)).status,
@@ -965,6 +968,7 @@ test("checkout público verifica el correo antes de crear cuenta, matrícula o p
       idCiclo: 1,
       nombres: "Ana",
       apellidos: "Pérez",
+      dni: "45678912",
       correo: "ana@example.test",
       monto: 1,
     });
@@ -1058,7 +1062,7 @@ test('checkout sin inscripción ni precio legado rechaza solicitud y confirmaci�
     throw new Error('No debe consultar usuarios ni escribir sin precio: ' + sql);
   };
   await conServidor(async pedir => {
-    const datos = { nombres: 'Ana', apellidos: 'Prueba', correo: 'ana@example.test', idCiclo: 1 };
+    const datos = { nombres: 'Ana', apellidos: 'Prueba', correo: 'ana@example.test', idCiclo: 1, dni: '45678912' };
     const solicitud = await pedir('/api/matriculas/checkout', 'POST', { ...datos, monto: 200 });
     assert.equal(solicitud.status, 409);
     assert.equal(solicitud.body.code, 'CICLO_PRECIO_NO_CONFIGURADO');
@@ -1111,7 +1115,7 @@ test('dos confirmaciones concurrentes compiten por la última vacante (locks sim
   };
   await conServidor(async pedir => {
     const resultados = await Promise.all(['ana', 'juan'].map(nombre => pedir('/api/matriculas/confirmar-correo-matricula', 'POST', {
-      token: crearTokenVerificacionMatricula({ nombres: nombre, apellidos: 'Prueba', correo: nombre + '@example.test', idCiclo: 1 }),
+      token: crearTokenVerificacionMatricula({ nombres: nombre, apellidos: 'Prueba', correo: nombre + '@example.test', idCiclo: 1, dni: String(40000000 + nombre.length) + '' }),
     })));
     assert.deepEqual(resultados.map(r => r.status).sort(), [201, 409]);
     assert.match(resultados.find(r => r.status === 409).body.error, /capacidad/);
@@ -1459,4 +1463,17 @@ test('generar mensualidades usa precio mensual del ciclo y no duplica periodo', 
     assert.ok(!consultas.some(({ sql }) => /UPDATE\s+PagosMensualidad/.test(sql)));
   }, 'Administrador');
   assert.equal(inserts, 2);
+});
+
+test("la inscripción pública exige DNI de 8 dígitos antes de hacer nada", async () => {
+  ejecutar = async (sql) => { throw new Error(`No debe consultar la base: ${sql}`); };
+  await conServidor(async (pedir) => {
+    for (const dni of [undefined, "", "1234567", "12345678a"]) {
+      const r = await pedir("/api/matriculas/checkout", "POST", {
+        idCiclo: 1, nombres: "Ana", apellidos: "Pérez", correo: "ana@example.test", ...(dni === undefined ? {} : { dni }),
+      });
+      assert.equal(r.status, 400, String(dni));
+      assert.match(r.body.error, /DNI/);
+    }
+  });
 });

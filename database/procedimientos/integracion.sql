@@ -54,6 +54,8 @@ BEGIN
              AND u.EstadoRegistro = 1
              AND u.IdUsuario > p_cursor
              AND (p_codigo IS NULL OR u.CodigoUsuario = p_codigo)
+             -- Solo clientes con datos validados: DNI de 8 dígitos.
+             AND u.DNI REGEXP '^[0-9]{8}$'
              AND EXISTS (SELECT 1
                            FROM Usuario_Perfiles up
                            INNER JOIN perfil p ON p.IdPerfil = up.IdPerfil AND p.EstadoRegistro = 1
@@ -94,6 +96,7 @@ BEGIN
     INTO v_id_usuario, v_version
     FROM Usuario u
    WHERE u.CodigoUsuario = p_codigo AND u.IdAcademia = p_id_academia AND u.EstadoRegistro = 1
+     AND u.DNI REGEXP '^[0-9]{8}$'
      AND EXISTS (SELECT 1
                    FROM Usuario_Perfiles up
                    INNER JOIN perfil p ON p.IdPerfil = up.IdPerfil AND p.EstadoRegistro = 1
@@ -173,6 +176,42 @@ BEGIN
      SET Activo = 0, FechaRevocacion = NOW()
    WHERE IdConsumidor = p_id_consumidor AND IdAcademia = p_id_academia AND Activo = 1;
   SELECT ROW_COUNT() AS affectedRows, LAST_INSERT_ID() AS insertId;
+END$$
+
+-- Reporte de duplicados: dentro de AcadeSys y entre AcadeSys y los clientes
+-- traídos del otro aplicativo (misma persona en las dos bases, por documento).
+DROP PROCEDURE IF EXISTS sp_integracion_reporte_duplicados$$
+CREATE PROCEDURE sp_integracion_reporte_duplicados(
+  IN p_id_academia INT
+)
+BEGIN
+  SELECT 'DNI_REPETIDO_ACADESYS' AS Tipo, u.DNI AS Documento,
+         GROUP_CONCAT(u.CodigoUsuario ORDER BY u.IdUsuario SEPARATOR ', ') AS EnAcadeSys,
+         NULL AS EnOtroAplicativo, COUNT(*) AS Cantidad
+    FROM Usuario u
+   WHERE u.IdAcademia = p_id_academia AND u.DNI IS NOT NULL AND u.EstadoRegistro = 1
+   GROUP BY u.DNI HAVING COUNT(*) > 1
+  UNION ALL
+  SELECT 'CORREO_REPETIDO_ACADESYS', LOWER(TRIM(u.CorreoElectronico)),
+         GROUP_CONCAT(u.CodigoUsuario ORDER BY u.IdUsuario SEPARATOR ', '), NULL, COUNT(*)
+    FROM Usuario u
+   WHERE u.IdAcademia = p_id_academia AND u.CorreoElectronico IS NOT NULL
+     AND TRIM(u.CorreoElectronico) <> '' AND u.EstadoRegistro = 1
+   GROUP BY LOWER(TRIM(u.CorreoElectronico)) HAVING COUNT(*) > 1
+  UNION ALL
+  SELECT 'DOCUMENTO_REPETIDO_OTRO_APLICATIVO', c.NumeroDocumento, NULL,
+         GROUP_CONCAT(CONCAT(c.Nombre, ' (', c.IdExterno, ')') SEPARATOR ', '), COUNT(*)
+    FROM ClienteExterno c
+   WHERE c.IdAcademia = p_id_academia AND c.NumeroDocumento IS NOT NULL
+   GROUP BY c.Origen, c.NumeroDocumento HAVING COUNT(*) > 1
+  UNION ALL
+  SELECT 'EN_AMBAS_BASES', u.DNI,
+         CONCAT(TRIM(CONCAT_WS(' ', u.Nombres, u.ApellidoPaterno, u.ApellidoMaterno)), ' (', u.CodigoUsuario, ')'),
+         CONCAT(c.Nombre, ' (', c.Origen, ' ', c.IdExterno, ')'), 2
+    FROM Usuario u
+    INNER JOIN ClienteExterno c ON c.IdAcademia = u.IdAcademia AND c.NumeroDocumento = u.DNI
+   WHERE u.IdAcademia = p_id_academia AND u.EstadoRegistro = 1
+   ORDER BY 1, 2;
 END$$
 
 DELIMITER ;

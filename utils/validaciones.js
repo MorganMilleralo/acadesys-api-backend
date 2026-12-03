@@ -58,8 +58,11 @@ function validarDatosUsuario(datos, { crear = false, correoObligatorio = crear }
   if (crear || dni !== undefined) {
     if (dni != null && !['number', 'string'].includes(typeof dni)) return { error: 'El DNI debe tener exactamente 8 dígitos.' };
     const normalizado = String(dni ?? '').trim();
-    if (normalizado && !/^\d{8}$/.test(normalizado)) return { error: 'El DNI debe tener exactamente 8 dígitos.' };
-    limpio.DNI = normalizado || null;
+    // El DNI es obligatorio para todos los usuarios: al crear y al editar no
+    // puede quedar vacío (evita duplicados y permite emitir boletas e integrar).
+    if (!normalizado) return { error: 'El DNI es obligatorio y debe tener 8 dígitos.' };
+    if (!/^\d{8}$/.test(normalizado)) return { error: 'El DNI debe tener exactamente 8 dígitos.' };
+    limpio.DNI = normalizado;
   }
   const celular = leerCampo(datos, 'Celular');
   if (crear || celular !== undefined) {

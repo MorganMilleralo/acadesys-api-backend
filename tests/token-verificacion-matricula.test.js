@@ -9,7 +9,7 @@ const {
 
 const env = { JWT_SECRET: 'secreto-local-pruebas-no-usar-en-produccion-2026' };
 const ahora = new Date('2026-10-21T12:00:00Z').getTime();
-const datos = { nombres: 'Ana María', apellidos: 'Pérez Díaz', correo: '  ANA@example.test ', idCiclo: 8 };
+const datos = { nombres: 'Ana María', apellidos: 'Pérez Díaz', correo: '  ANA@example.test ', idCiclo: 8, dni: '45678912' };
 
 test('token válido cifra los datos personales y puede verificarse', () => {
   const token = crearTokenVerificacionMatricula(datos, env, ahora);
@@ -41,6 +41,8 @@ test('datos inválidos no generan un token', () => {
   for (const cambiar of [
     { correo: 'no-es-correo' },
     { idCiclo: 0 },
+    { dni: '1234' },
+    { dni: undefined },
     { nombres: 'A' },
     { apellidos: '' },
   ]) {

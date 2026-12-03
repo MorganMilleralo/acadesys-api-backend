@@ -55,7 +55,9 @@ consulta con `cursor=<paginacion.siguienteCursor>`.
 
 - `idCliente` es único y estable: úsalo como clave en tu tabla.
 - `version` es la huella (SHA-256) de los datos; cambia solo si cambian los datos.
-- `tipoDocumento`, `numeroDocumento`, `apellidoMaterno`, `correo` y `celular` pueden ser `null`.
+- Solo se entregan clientes con datos validados: `tipoDocumento` es siempre `DNI` y `numeroDocumento` tiene 8 dígitos.
+  El DNI es único en AcadeSys (restricción `UX_Usuario_DNI`), así que no hay dos clientes con el mismo documento.
+- `apellidoMaterno`, `correo` y `celular` pueden ser `null`.
 - Nunca se exponen contraseñas, fotos ni identificadores internos.
 
 ### Respuesta de lista

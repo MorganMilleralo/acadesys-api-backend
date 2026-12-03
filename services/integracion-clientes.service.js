@@ -71,6 +71,7 @@ function clientePublico(fila) {
   const materno = texto(fila.ApellidoMaterno);
   return {
     idCliente: fila.CodigoUsuario,
+    // La base solo entrega clientes con DNI válido (ver sp_integracion_listar_clientes).
     tipoDocumento: dni && /^\d{8}$/.test(dni) ? 'DNI' : null,
     numeroDocumento: dni && /^\d{8}$/.test(dni) ? dni : null,
     nombres,
